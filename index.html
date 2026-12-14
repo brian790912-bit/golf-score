@@ -1036,14 +1036,14 @@
   </style>
 </head>
 <body>
-  <div class="top-floating-bar"><div class="version-badge" id="floatingVersionBadge">Golf Score Beta 1.81</div></div>
+  <div class="top-floating-bar"><div class="version-badge" id="floatingVersionBadge">Golf Score Beta 1.82</div></div>
   <div class="tab-nav">
     <div class="tab-btn-group">
       <button class="tab-btn active" id="tab-set" onclick="openTab('setting')">⚙️ 設定</button>
       <button class="tab-btn" id="tab-score" onclick="openTab('scoring')">⛳ 計分</button>
       <button class="tab-btn" id="tab-res" onclick="calculateFinal()">📊 結算</button>
     </div>
-    <div class="mobile-version-badge">Beta 1.81</div>
+    <div class="mobile-version-badge">Beta 1.82</div>
   </div>
 
   <!-- 設定引導進度條 -->
@@ -1104,6 +1104,10 @@
     <div id="favoriteArea" style="display:none; align-items:center; gap:8px;">
       <button id="favoriteBtn" onclick="handleFavoriteToggle()" style="font-size:1.4rem; background:none; border:none; cursor:pointer; padding:4px 8px;" title="加入最愛">☆</button>
       <span id="favoriteLabel" style="font-size:.9rem; color:#7c8879;">我的最愛</span>
+      <div style="margin-left:auto; display:flex; align-items:center; gap:6px;">
+        <button type="button" id="courseGeoBtn" onclick="captureSelectedCourseLocation()" style="font-size:.86rem; font-weight:800; color:#2f6b3f; background:#edf5eb; border:1px solid #cfe0cb; border-radius:10px; padding:6px 10px; cursor:pointer; white-space:nowrap;">📍 設定球場位置</button>
+        <button type="button" id="courseGeoClearBtn" onclick="clearSelectedCourseLocation()" style="display:none; font-size:.86rem; font-weight:800; color:#8a4a3f; background:#fff; border:1px solid #e2cfcb; border-radius:10px; padding:6px 10px; cursor:pointer;">清除</button>
+      </div>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       <button type="button" class="new-game-btn" onclick="showNewCourseDialog('')" style="background:linear-gradient(180deg,#2f6b3f,#1e4d2b);">新增球場</button>
@@ -1281,7 +1285,7 @@
   <div class="export-preview-overlay" id="exportPreviewOverlay" onclick="closeExportPreview(event)">
     <div class="export-preview-sheet" onclick="event.stopPropagation()">
       <div class="export-preview-head">
-        <span id="exportPreviewTitle">長按或下載 PNG</span><div style="display:flex; gap:8px;"><button type="button" class="export-download-btn" onclick="downloadPreviewImage()">下載 PNG</button><button type="button" class="export-preview-close" onclick="closeExportPreview()">✕</button></div>
+        <span id="exportPreviewTitle">長按或下載圖片</span><div style="display:flex; gap:8px;"><button type="button" class="export-download-btn" onclick="downloadPreviewImage()">下載圖片</button><button type="button" class="export-preview-close" onclick="closeExportPreview()">✕</button></div>
       </div>
       <div class="export-preview-body"><img id="exportPreviewImage" alt="結算圖片預覽"></div>
     </div>
@@ -1316,6 +1320,13 @@
         <div style="margin-bottom:12px;">
           <label class="new-course-hole-label" style="margin-bottom:4px;">地區（選填）</label>
           <input type="text" id="newCourseRegionInput" class="new-course-input" placeholder="例如：台中、台南" style="width:100%; min-height:48px; padding:10px 12px; font-size:1rem;">
+        </div>
+        <div style="margin-bottom:12px;">
+          <label class="new-course-hole-label" style="margin-bottom:4px;">球場位置（選填，在球場時再抓）</label>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" onclick="captureNewCourseLocation()" style="font-size:.92rem; font-weight:800; color:#2f6b3f; background:#edf5eb; border:1px solid #cfe0cb; border-radius:10px; padding:10px 12px; cursor:pointer; white-space:nowrap;">📍 抓目前位置</button>
+            <span id="newCourseGeoStatus" style="font-size:.86rem; color:#7c8879;">未設定，存成績圖時會再問</span>
+          </div>
         </div>
         <div id="newCourseTypeButtons">
           <div style="font-size:.94rem; color:#7c8879; margin-bottom:12px;">請選擇球場洞數：</div>
@@ -1356,7 +1367,7 @@
   </div>
 
   <script>
-    const APP_VERSION = 'Golf Score Beta 1.81';
+    const APP_VERSION = 'Golf Score Beta 1.82';
     const playerIDs = [0,1,2,3];
     const placeholders = ['玩家1','玩家2','玩家3','玩家4'];
     const pairKeys = ['0_1','0_2','0_3','1_2','1_3','2_3'];
@@ -2364,6 +2375,8 @@
       if (typeBtn) typeBtn.style.display = 'block';
       const regionInput = document.getElementById('newCourseRegionInput');
       if (regionInput) regionInput.value = '';
+      newCoursePendingGeo = null;
+      updateNewCourseGeoStatus();
     }
     function selectNewCourseType(type){
       document.getElementById('newCourseTypeButtons').style.display = 'none';
@@ -2469,7 +2482,7 @@
       const all = getSavedCourses();
       const key = normalizeCourseName(name);
       if (all[key] && !confirm(`「${all[key].name}」已存在，確定要覆蓋嗎？`)) return;
-      all[key] = { name, type: 18, par, hdcp, ...(region ? { region } : {}) };
+      all[key] = withCourseGeo({ name, type: 18, par, hdcp, ...(region ? { region } : {}) }, newCoursePendingGeo || getCourseGeo(all[key]));
       setSavedCourses(all);
       applyCourseData(all[key]);
       refreshSavedCourseSelect(key);
@@ -2501,7 +2514,7 @@
       const all = getSavedCourses();
       const key = normalizeCourseName(name);
       if (all[key] && !confirm(`「${all[key].name}」已存在，確定要覆蓋嗎？`)) return;
-      all[key] = { name, type: zoneKeys.length * 9, zones, zoneNames, ...(region ? { region } : {}) };
+      all[key] = withCourseGeo({ name, type: zoneKeys.length * 9, zones, zoneNames, ...(region ? { region } : {}) }, newCoursePendingGeo || getCourseGeo(all[key]));
       setSavedCourses(all);
       refreshSavedCourseSelect(key);
       closeNewCourseDialog();
@@ -2797,11 +2810,11 @@
           });
           const entry = { name, type: Number(item.type), zones, zoneNames: item.zoneNames || {} };
           if (item.region) entry.region = item.region;
-          normalized[normalizeCourseName(name)] = entry;
+          normalized[normalizeCourseName(name)] = withCourseGeo(entry, getCourseGeo(item));
         } else {
           const entry = { name, par, hdcp };
           if (item.region) entry.region = item.region;
-          normalized[normalizeCourseName(name)] = entry;
+          normalized[normalizeCourseName(name)] = withCourseGeo(entry, getCourseGeo(item));
         }
       });
       return normalized;
@@ -2909,6 +2922,7 @@
       const favs = getFavorites();
       btn.textContent = favs.includes(key) ? '⭐' : '☆';
       btn.title = favs.includes(key) ? '取消最愛' : '加入最愛';
+      updateCourseGeoButtons(key);
     }
 
     // PAR/HDCP 以 courseData 為主要來源，span 只負責顯示
@@ -3004,7 +3018,7 @@
       }
       const all = getSavedCourses();
       const key = normalizeCourseName(data.name);
-      all[key] = data;
+      all[key] = withCourseGeo(data, getCourseGeo(all[key]));
       setSavedCourses(all);
       refreshSavedCourseSelect(key);
       showWarning('球場資料已儲存。', 'scoring');
@@ -3775,7 +3789,258 @@
     }
 
 
-    let exportPreviewState = { dataUrl:'', filename:'golf-score.png' };
+    // ── 球場位置（Beta 1.82）：座標跟著球場存，輸出圖片時寫進 JPG 的 EXIF GPS ──
+    let newCoursePendingGeo = null;
+    const courseGeoAskedThisSession = {};
+
+    function isValidGeo(lat, lng){
+      return typeof lat === 'number' && typeof lng === 'number' && isFinite(lat) && isFinite(lng)
+        && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && !(lat === 0 && lng === 0);
+    }
+    function getCourseGeo(course){
+      if (!course || typeof course !== 'object') return null;
+      const lat = Number(course.lat), lng = Number(course.lng);
+      if (course.lat === undefined || course.lat === null || course.lat === '' || course.lng === undefined || course.lng === null || course.lng === '') return null;
+      return isValidGeo(lat, lng) ? { lat, lng } : null;
+    }
+    function withCourseGeo(entry, geo){
+      const out = { ...entry };
+      delete out.lat; delete out.lng;
+      if (geo && isValidGeo(geo.lat, geo.lng)) {
+        out.lat = Math.round(geo.lat * 1e6) / 1e6;
+        out.lng = Math.round(geo.lng * 1e6) / 1e6;
+      }
+      return out;
+    }
+    function requestCurrentGeo(){
+      return new Promise(resolve => {
+        if (!('geolocation' in navigator)) { resolve({ error: '這台裝置不支援定位。' }); return; }
+        let done = false;
+        const finish = val => { if (!done) { done = true; resolve(val); } };
+        const timer = setTimeout(() => finish({ error: '定位逾時，請到空曠處再試一次。' }), 15000);
+        navigator.geolocation.getCurrentPosition(pos => {
+          clearTimeout(timer);
+          const lat = pos.coords.latitude, lng = pos.coords.longitude;
+          finish(isValidGeo(lat, lng) ? { lat, lng, accuracy: pos.coords.accuracy } : { error: '抓到的位置不正確。' });
+        }, err => {
+          clearTimeout(timer);
+          finish({ error: err && err.code === 1 ? '沒有定位權限，請在瀏覽器設定允許此網站使用位置。' : '無法取得目前位置。' });
+        }, { enableHighAccuracy: true, timeout: 14000, maximumAge: 120000 });
+      });
+    }
+    function formatGeo(geo){
+      return geo ? `${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)}` : '';
+    }
+    function updateNewCourseGeoStatus(){
+      const el = document.getElementById('newCourseGeoStatus');
+      if (!el) return;
+      el.textContent = newCoursePendingGeo ? `已抓到位置（${formatGeo(newCoursePendingGeo)}）` : '未設定，存成績圖時會再問';
+      el.style.color = newCoursePendingGeo ? '#2f6b3f' : '#7c8879';
+    }
+    async function captureNewCourseLocation(){
+      const el = document.getElementById('newCourseGeoStatus');
+      if (el) { el.textContent = '定位中…'; el.style.color = '#7c8879'; }
+      const res = await requestCurrentGeo();
+      if (res.error) { newCoursePendingGeo = null; updateNewCourseGeoStatus(); alert(res.error); return; }
+      newCoursePendingGeo = { lat: res.lat, lng: res.lng };
+      updateNewCourseGeoStatus();
+    }
+    function updateCourseGeoButtons(key){
+      const btn = document.getElementById('courseGeoBtn');
+      const clearBtn = document.getElementById('courseGeoClearBtn');
+      if (!btn) return;
+      const geo = getCourseGeo(getSavedCourses()[key]);
+      btn.textContent = geo ? '📍 重新抓位置' : '📍 設定球場位置';
+      btn.title = geo ? `目前球場位置：${formatGeo(geo)}` : '在球場時按一下，存成績圖會帶這個位置';
+      if (clearBtn) clearBtn.style.display = geo ? 'inline-block' : 'none';
+    }
+    async function captureSelectedCourseLocation(){
+      const key = document.getElementById('savedCourseSelect')?.value;
+      const all = getSavedCourses();
+      if (!key || !all[key]) { alert('請先選擇球場。'); return; }
+      const had = getCourseGeo(all[key]);
+      if (!confirm(had ? `要用目前位置取代「${all[key].name}」的球場位置嗎？\n請在球場時再按。` : `要把目前位置存成「${all[key].name}」的球場位置嗎？\n請在球場時再按。`)) return;
+      const btn = document.getElementById('courseGeoBtn');
+      if (btn) btn.textContent = '定位中…';
+      const res = await requestCurrentGeo();
+      if (res.error) { updateCourseGeoButtons(key); alert(res.error); return; }
+      const latest = getSavedCourses();
+      if (!latest[key]) { updateCourseGeoButtons(key); return; }
+      latest[key] = withCourseGeo(latest[key], res);
+      setSavedCourses(latest);
+      updateCourseGeoButtons(key);
+      showWarning(`「${latest[key].name}」球場位置已儲存。`, 'global');
+    }
+    function clearSelectedCourseLocation(){
+      const key = document.getElementById('savedCourseSelect')?.value;
+      const all = getSavedCourses();
+      if (!key || !all[key]) return;
+      if (!confirm(`確定要清除「${all[key].name}」的球場位置嗎？`)) return;
+      all[key] = withCourseGeo(all[key], null);
+      setSavedCourses(all);
+      updateCourseGeoButtons(key);
+      showWarning('球場位置已清除。', 'global');
+    }
+    // 存圖時取得座標：球場已有座標就直接用；沒有的話問一次並存回球場；失敗或取消就不帶位置
+    async function resolveExportGeo(){
+      try {
+        const name = (document.getElementById('courseName')?.value || '').trim();
+        if (!name) return null;
+        const key = normalizeCourseName(name);
+        const all = getSavedCourses();
+        const course = all[key];
+        if (!course) return null;
+        const geo = getCourseGeo(course);
+        if (geo) return geo;
+        if (courseGeoAskedThisSession[key]) return null;
+        courseGeoAskedThisSession[key] = true;
+        if (!confirm(`「${course.name}」還沒有球場位置。\n\n你現在在球場嗎？\n按「確定」：抓目前位置，存成球場位置，之後的圖片都會帶這個位置。\n按「取消」：這次圖片不帶位置。`)) return null;
+        const res = await requestCurrentGeo();
+        if (res.error) { alert(res.error + '\n這次圖片不帶位置。'); return null; }
+        const latest = getSavedCourses();
+        if (latest[key]) {
+          latest[key] = withCourseGeo(latest[key], res);
+          setSavedCourses(latest);
+          if (document.getElementById('savedCourseSelect')?.value === key) updateCourseGeoButtons(key);
+        }
+        return { lat: res.lat, lng: res.lng };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // ── JPG + EXIF（不靠外部函式庫，離線也能用）──
+    function buildExifSegment(opts){
+      const geo = opts && opts.geo && isValidGeo(opts.geo.lat, opts.geo.lng) ? opts.geo : null;
+      const d = (opts && opts.date) || new Date();
+      const p2 = n => String(n).padStart(2, '0');
+      const dt = `${d.getFullYear()}:${p2(d.getMonth()+1)}:${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+      const offMin = -d.getTimezoneOffset();
+      const offset = `${offMin >= 0 ? '+' : '-'}${p2(Math.floor(Math.abs(offMin)/60))}:${p2(Math.abs(offMin)%60)}`;
+      const ascii = str => { const a = []; for (let i = 0; i < str.length; i++) a.push(str.charCodeAt(i) & 0x7f); a.push(0); return a; };
+      const toDms = v => {
+        const abs = Math.abs(v);
+        const deg = Math.floor(abs);
+        const minF = (abs - deg) * 60;
+        const min = Math.floor(minF);
+        const sec = Math.round((minF - min) * 60 * 10000);
+        return [[deg,1],[min,1],[sec,10000]];
+      };
+      // tag entry: {tag, type, count, data(bytes) | value(LONG/SHORT inline) | rationals | ptr}
+      const TYPE_SIZE = {1:1, 2:1, 3:2, 4:4, 5:8};
+      const ifd0 = [
+        { tag:0x0131, type:2, bytes: ascii(APP_VERSION) },
+        { tag:0x0132, type:2, bytes: ascii(dt) },
+        { tag:0x8769, type:4, ptr:'exif' }
+      ];
+      if (geo) ifd0.push({ tag:0x8825, type:4, ptr:'gps' });
+      const exifIfd = [
+        { tag:0x9000, type:7, bytes:[0x30,0x32,0x33,0x32] },
+        { tag:0x9003, type:2, bytes: ascii(dt) },
+        { tag:0x9004, type:2, bytes: ascii(dt) },
+        { tag:0x9011, type:2, bytes: ascii(offset) }
+      ];
+      const gpsIfd = geo ? [
+        { tag:0x0000, type:1, bytes:[2,3,0,0] },
+        { tag:0x0001, type:2, bytes: ascii(geo.lat >= 0 ? 'N' : 'S') },
+        { tag:0x0002, type:5, rationals: toDms(geo.lat) },
+        { tag:0x0003, type:2, bytes: ascii(geo.lng >= 0 ? 'E' : 'W') },
+        { tag:0x0004, type:5, rationals: toDms(geo.lng) },
+        { tag:0x0012, type:2, bytes: ascii('WGS-84') }
+      ] : null;
+      const ifds = [['ifd0', ifd0], ['exif', exifIfd]];
+      if (gpsIfd) ifds.push(['gps', gpsIfd]);
+      // 先算位置：TIFF header 8 bytes，之後依序放每個 IFD 與其資料區
+      const dataLen = e => e.bytes ? e.bytes.length : e.rationals ? e.rationals.length * 8 : 0;
+      const layout = {};
+      let off = 8;
+      ifds.forEach(([name, entries]) => {
+        entries.sort((a,b) => a.tag - b.tag);
+        const ifdSize = 2 + entries.length * 12 + 4;
+        layout[name] = { start: off, dataStart: off + ifdSize };
+        let dOff = off + ifdSize;
+        entries.forEach(e => {
+          const len = dataLen(e);
+          if (len > 4) { e.dataOffset = dOff; dOff += len + (len % 2); }
+        });
+        off = dOff;
+      });
+      const total = off;
+      const buf = new Uint8Array(total);
+      const dv = new DataView(buf.buffer);
+      buf.set([0x49,0x49,0x2A,0x00], 0); // little endian
+      dv.setUint32(4, 8, true);
+      ifds.forEach(([name, entries]) => {
+        let p = layout[name].start;
+        dv.setUint16(p, entries.length, true); p += 2;
+        entries.forEach(e => {
+          dv.setUint16(p, e.tag, true);
+          dv.setUint16(p + 2, e.type, true);
+          if (e.ptr) {
+            dv.setUint32(p + 4, 1, true);
+            dv.setUint32(p + 8, layout[e.ptr].start, true);
+          } else {
+            const len = dataLen(e);
+            const count = e.rationals ? e.rationals.length : e.bytes.length;
+            dv.setUint32(p + 4, count, true);
+            let target = len > 4 ? e.dataOffset : p + 8;
+            if (len > 4) dv.setUint32(p + 8, e.dataOffset, true);
+            if (e.rationals) {
+              e.rationals.forEach(([num, den], i) => { dv.setUint32(target + i*8, num, true); dv.setUint32(target + i*8 + 4, den, true); });
+            } else {
+              buf.set(e.bytes, target);
+            }
+          }
+          p += 12;
+        });
+        dv.setUint32(p, 0, true); // next IFD
+      });
+      const header = [0x45,0x78,0x69,0x66,0x00,0x00]; // "Exif\0\0"
+      const segLen = 2 + header.length + total;
+      const seg = new Uint8Array(2 + segLen);
+      seg[0] = 0xFF; seg[1] = 0xE1;
+      seg[2] = (segLen >> 8) & 0xff; seg[3] = segLen & 0xff;
+      seg.set(header, 4);
+      seg.set(buf, 4 + header.length);
+      return seg;
+    }
+    function insertExifIntoJpegDataUrl(jpegDataUrl, exifSeg){
+      const b64 = jpegDataUrl.split(',')[1] || '';
+      const bin = atob(b64);
+      const src = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) src[i] = bin.charCodeAt(i);
+      if (src[0] !== 0xFF || src[1] !== 0xD8) throw new Error('not jpeg');
+      // 去掉原本可能有的 EXIF(APP1)，把新的放在 SOI 後面
+      const parts = [src.subarray(0, 2), exifSeg];
+      let i = 2;
+      while (i + 4 <= src.length && src[i] === 0xFF && src[i+1] >= 0xE0 && src[i+1] <= 0xEF) {
+        const len = (src[i+2] << 8) | src[i+3];
+        const isExif = src[i+1] === 0xE1 && src[i+4] === 0x45 && src[i+5] === 0x78 && src[i+6] === 0x69 && src[i+7] === 0x66;
+        if (!isExif) parts.push(src.subarray(i, i + 2 + len));
+        i += 2 + len;
+      }
+      parts.push(src.subarray(i));
+      const outLen = parts.reduce((s, a) => s + a.length, 0);
+      const out = new Uint8Array(outLen);
+      let o = 0;
+      parts.forEach(a => { out.set(a, o); o += a.length; });
+      let s = '';
+      const CH = 0x8000;
+      for (let k = 0; k < out.length; k += CH) s += String.fromCharCode.apply(null, out.subarray(k, k + CH));
+      return 'data:image/jpeg;base64,' + btoa(s);
+    }
+    function buildJpegWithExif(canvas, opts){
+      const jpeg = canvas.toDataURL('image/jpeg', 0.95);
+      if (!/^data:image\/jpeg/.test(jpeg)) return jpeg;
+      try {
+        return insertExifIntoJpegDataUrl(jpeg, buildExifSegment(opts));
+      } catch (e) {
+        console.error(e);
+        return jpeg; // 寫 EXIF 失敗就照常輸出沒位置的 JPG
+      }
+    }
+
+    let exportPreviewState = { dataUrl:'', filename:'golf-score.jpg' };
 
     function sanitizeFileNamePart(str){
       return String(str || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || '未命名';
@@ -3785,14 +4050,14 @@
       const course = sanitizeFileNamePart(document.getElementById('courseName')?.value || '球場');
       const stamp = new Date();
       const date = `${stamp.getFullYear()}${String(stamp.getMonth()+1).padStart(2,'0')}${String(stamp.getDate()).padStart(2,'0')}`;
-      return `${date}_${course}_${parts.join('+')}.png`;
+      return `${date}_${course}_${parts.join('+')}.jpg`;
     }
 
     function downloadPreviewImage(){
       if (!exportPreviewState.dataUrl) return;
       const a = document.createElement('a');
       a.href = exportPreviewState.dataUrl;
-      a.download = exportPreviewState.filename || 'golf-score.png';
+      a.download = exportPreviewState.filename || 'golf-score.jpg';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -3826,7 +4091,7 @@
       if (event && event.target !== document.getElementById('exportPreviewOverlay')) return;
       document.getElementById('exportPreviewOverlay').classList.remove('show');
       document.getElementById('exportPreviewImage').src = '';
-      exportPreviewState = { dataUrl:'', filename:'golf-score.png' };
+      exportPreviewState = { dataUrl:'', filename:'golf-score.jpg' };
     }
 
     function clearCurrentRoundData(keepPreview=true){
@@ -3880,7 +4145,7 @@
       scheduleAutoSave();
     }
 
-    function exportResultPreview(type){
+    async function exportResultPreview(type){
       try {
         const includeResult = (type === 'result');
         const includeScorecard = (type === 'scorecard');
@@ -4327,7 +4592,8 @@
           }
         });
 
-        const dataUrl = canvas.toDataURL('image/png');
+        const exportGeo = await resolveExportGeo();
+        const dataUrl = buildJpegWithExif(canvas, { geo: exportGeo, date: now });
         exportPreviewState = { dataUrl, filename };
         document.getElementById('exportPreviewImage').src = dataUrl;
         document.getElementById('exportPreviewTitle').textContent = filename;
