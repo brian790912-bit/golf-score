@@ -896,11 +896,11 @@
   display: flex; justify-content: space-between; align-items: center;
 }
 .new-course-body { padding: 16px; max-height: 70vh; overflow-y: auto; }
-.new-course-type-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
+.new-course-type-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0; }
 .new-course-type-btn {
   border: 2px solid #d6e2d3; background: #fff; border-radius: 14px;
-  padding: 18px 12px; font-size: 1.1rem; font-weight: 900;
-  color: #1e4d2b; cursor: pointer; text-align: center;
+  padding: 18px 6px; font-size: 1.1rem; font-weight: 900;
+  color: #1e4d2b; cursor: pointer; text-align: center; white-space: nowrap;
 }
 .new-course-type-btn:hover { background: #dfeedd; border-color: #2f6b3f; }
 .new-course-hole-grid { display: grid; gap: 8px; }
@@ -917,7 +917,7 @@
   width: 34px; height: 34px; border-radius: 8px; cursor: pointer; font-size: 1rem;
 }
 
-/* ── 27洞選區彈窗 ── */
+/* ── 27/36洞選區彈窗 ── */
 .zone-select-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,.45);
   display: none; align-items: center; justify-content: center;
@@ -1036,14 +1036,14 @@
   </style>
 </head>
 <body>
-  <div class="top-floating-bar"><div class="version-badge" id="floatingVersionBadge">Golf Score Beta 1.8</div></div>
+  <div class="top-floating-bar"><div class="version-badge" id="floatingVersionBadge">Golf Score Beta 1.81</div></div>
   <div class="tab-nav">
     <div class="tab-btn-group">
       <button class="tab-btn active" id="tab-set" onclick="openTab('setting')">⚙️ 設定</button>
       <button class="tab-btn" id="tab-score" onclick="openTab('scoring')">⛳ 計分</button>
       <button class="tab-btn" id="tab-res" onclick="calculateFinal()">📊 結算</button>
     </div>
-    <div class="mobile-version-badge">Beta 1.8</div>
+    <div class="mobile-version-badge">Beta 1.81</div>
   </div>
 
   <!-- 設定引導進度條 -->
@@ -1322,6 +1322,7 @@
           <div class="new-course-type-btns">
             <button class="new-course-type-btn" onclick="selectNewCourseType(18)">⛳ 18 洞</button>
             <button class="new-course-type-btn" onclick="selectNewCourseType(27)">⛳ 27 洞</button>
+            <button class="new-course-type-btn" onclick="selectNewCourseType(36)">⛳ 36 洞</button>
           </div>
         </div>
         <div id="newCourseHoleInputArea" style="display:none;"></div>
@@ -1329,7 +1330,7 @@
     </div>
   </div>
 
-  <!-- 27洞選區彈窗 -->
+  <!-- 27/36洞選區彈窗 -->
 
   <div class="zone-select-overlay" id="zoneSelectOverlay">
     <div class="zone-select-sheet">
@@ -1355,14 +1356,14 @@
   </div>
 
   <script>
-    const APP_VERSION = 'Golf Score Beta 1.8';
+    const APP_VERSION = 'Golf Score Beta 1.81';
     const playerIDs = [0,1,2,3];
     const placeholders = ['玩家1','玩家2','玩家3','玩家4'];
     const pairKeys = ['0_1','0_2','0_3','1_2','1_3','2_3'];
     let selectedAllOnce = false;
     // 全域球場資料，不依賴DOM span
     let courseData = { par: {}, hdcp: {} };
-    // 27洞選區後儲存的區域名稱，null表示18洞
+    // 27/36洞選區後儲存的區域名稱，null表示18洞
     let currentZoneLabels = null; // { front: '東區', back: '西區' }
 
     function openTab(t){
@@ -2329,6 +2330,22 @@
       }, 600);
     }
 
+    // ── 分區球場（27洞=3區、36洞=4區，每區9洞）共用工具 ──
+    const ZONE_KEY_LIST = ['A','B','C','D'];
+    function zoneCountForType(type){
+      const n = Math.round((parseInt(type) || 0) / 9);
+      return (n >= 3 && n <= ZONE_KEY_LIST.length) ? n : 0;
+    }
+    function isZoneCourse(course){
+      return !!(course && zoneCountForType(course.type) && course.zones && typeof course.zones === 'object');
+    }
+    function getZoneKeys(course){
+      if (!course) return [];
+      const fromData = course.zones ? ZONE_KEY_LIST.filter(k => course.zones[k]) : [];
+      if (fromData.length) return fromData;
+      return ZONE_KEY_LIST.slice(0, zoneCountForType(course.type));
+    }
+
     // ── 新球場彈窗 ──
     function showNewCourseDialog(name){
       const nameInput = document.getElementById('newCourseNameInput');
@@ -2350,7 +2367,7 @@
     }
     function selectNewCourseType(type){
       document.getElementById('newCourseTypeButtons').style.display = 'none';
-      renderNewCourseHoleInputs(type === 18 ? 18 : 27);
+      renderNewCourseHoleInputs(zoneCountForType(type) ? type : 18);
     }
     function renderNewCourseHoleInputs(holes, zones){
       const area = document.getElementById('newCourseHoleInputArea');
@@ -2369,9 +2386,9 @@
         area.innerHTML = html;
         attachNewCourseAutoJump18();
       } else {
-        // 27洞：每區9洞，區域名稱可自訂
-        const zoneKeys = ['A','B','C'];
-        const defaultNames = ['A區','B區','C區'];
+        // 27/36洞：每區9洞，區域名稱可自訂
+        const zoneKeys = ZONE_KEY_LIST.slice(0, zoneCountForType(holes));
+        const defaultNames = zoneKeys.map(z => `${z}區`);
         let html = '';
         zoneKeys.forEach((zone, zi) => {
           html += `<div style="margin-bottom:16px;">
@@ -2389,9 +2406,9 @@
           }
           html += `</div></div>`;
         });
-        html += `<button class="action-btn" style="width:100%;margin-top:14px;" onclick="saveNewCourse27()">儲存球場資料</button>`;
+        html += `<button class="action-btn" style="width:100%;margin-top:14px;" onclick="saveNewCourseZones(${holes})">儲存球場資料</button>`;
         area.innerHTML = html;
-        attachNewCourseAutoJump27();
+        attachNewCourseAutoJump27(zoneKeys);
       }
     }
     function attachNewCourseAutoJump18(){
@@ -2403,8 +2420,8 @@
         if(hdcp && nextPar) { let t; hdcp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if(hdcp.value.length >= 1) nextPar.focus(); }, 600); }); }
       }
     }
-    function attachNewCourseAutoJump27(){
-      const zones = ['A','B','C'];
+    function attachNewCourseAutoJump27(zoneKeys){
+      const zones = zoneKeys || ['A','B','C'];
       zones.forEach((zone, zi) => {
         for(let h=1; h<=9; h++){
           const par = document.getElementById(`nc_${zone}_P_${h}`);
@@ -2412,7 +2429,7 @@
           let nextEl;
           if(h < 9){
             nextEl = document.getElementById(`nc_${zone}_P_${h+1}`);
-          } else if(zi < 2){
+          } else if(zi < zones.length - 1){
             nextEl = document.getElementById(`nc_zonename_${zones[zi+1]}`);
           }
           if(par && hdcp) par.addEventListener('input', () => { if(par.value.length >= 1) hdcp.focus(); });
@@ -2459,14 +2476,16 @@
       closeNewCourseDialog();
       showWarning(`「${name}」已儲存。`, 'global');
     }
-    function saveNewCourse27(){
+    function saveNewCourse27(){ saveNewCourseZones(27); }
+    function saveNewCourseZones(type){
+      const zoneKeys = ZONE_KEY_LIST.slice(0, zoneCountForType(type) || 3);
       const name = (document.getElementById('newCourseNameInput')?.value || '').trim();
       if (!name) { alert('請輸入球場名稱。'); return; }
       const region = (document.getElementById('newCourseRegionInput')?.value || '').trim();
       const zones = {};
       const zoneNames = {};
       const errors = [];
-      ['A','B','C'].forEach(zone => {
+      zoneKeys.forEach(zone => {
         const par = {}, hdcp = {};
         for(let h=1; h<=9; h++){
           par[h] = document.getElementById(`nc_${zone}_P_${h}`)?.value || '';
@@ -2482,26 +2501,29 @@
       const all = getSavedCourses();
       const key = normalizeCourseName(name);
       if (all[key] && !confirm(`「${all[key].name}」已存在，確定要覆蓋嗎？`)) return;
-      all[key] = { name, type: 27, zones, zoneNames, ...(region ? { region } : {}) };
+      all[key] = { name, type: zoneKeys.length * 9, zones, zoneNames, ...(region ? { region } : {}) };
       setSavedCourses(all);
       refreshSavedCourseSelect(key);
       closeNewCourseDialog();
       showZoneSelectDialog(name);
     }
 
-    // ── 27洞選區彈窗 ──
+    // ── 27/36洞選區彈窗 ──
     function showZoneSelectDialog(name){
       const all = getSavedCourses();
       const key = normalizeCourseName(name);
       const course = all[key];
-      if (!course || course.type !== 27) return;
+      if (!isZoneCourse(course)) return;
       document.getElementById('zoneSelectDialogName').textContent = name;
       document.getElementById('zoneSelectOverlay').classList.add('show');
       document.getElementById('zoneSelectError').style.display = 'none';
       document.getElementById('zoneSelectOverlay').dataset.courseName = name;
       // 動態產生按鈕，顯示自訂區域名稱
       const btnsEl = document.getElementById('zoneSelectBtns');
-      btnsEl.innerHTML = ['A','B','C'].map(zone => {
+      const zoneKeys = getZoneKeys(course);
+      // 4區用2x2排列，3區維持一排3個
+      btnsEl.style.gridTemplateColumns = zoneKeys.length === 4 ? 'repeat(2, 1fr)' : '';
+      btnsEl.innerHTML = zoneKeys.map(zone => {
         const zoneName = course.zones?.[zone]?.name || course.zoneNames?.[zone] || `${zone}區`;
         return `<button class="zone-select-btn" data-zone="${zone}" data-zone-name="${zoneName}" onclick="toggleZoneSelect('${zone}')">${zoneName}</button>`;
       }).join('');
@@ -2550,7 +2572,7 @@
       const z1Key = active[0], z2Key = active[1];
       const z1Name = course.zones?.[z1Key]?.name || course.zoneNames?.[z1Key] || `${z1Key}區`;
       const z2Name = course.zones?.[z2Key]?.name || course.zoneNames?.[z2Key] || `${z2Key}區`;
-      // 儲存27洞選區資訊
+      // 儲存27/36洞選區資訊
       document.getElementById('zoneSelectOverlay').dataset.selectedZones = JSON.stringify([
         { key: z1Key, name: z1Name },
         { key: z2Key, name: z2Name }
@@ -2587,7 +2609,7 @@
       const all = getSavedCourses();
       const key = normalizeCourseName(name);
       const course = all[key];
-      if (!course || course.type !== 27) return;
+      if (!isZoneCourse(course)) return;
       // 取得兩個已選區域
       const zonesData = JSON.parse(document.getElementById('zoneSelectOverlay').dataset.selectedZones || '[]');
       if (zonesData.length !== 2) return;
@@ -2679,9 +2701,9 @@
         const all = getSavedCourses();
         const key = normalizeCourseName(name);
         if(all[key]){
-          if(all[key].type === 27){
-            // 27洞不直接覆蓋zones，只更新當前18洞par/hdcp並提示
-            showWarning('球洞資訊已更新（僅本次球局，27洞球場資料未變更）。', 'scoring');
+          if(isZoneCourse(all[key])){
+            // 27/36洞不直接覆蓋zones，只更新當前18洞par/hdcp並提示
+            showWarning(`球洞資訊已更新（僅本次球局，${all[key].type}洞球場資料未變更）。`, 'scoring');
           } else {
             all[key] = { ...all[key], par, hdcp };
             setSavedCourses(all);
@@ -2757,10 +2779,10 @@
           par[h] = item.par?.[h] ?? item.par?.[String(h)] ?? '';
           hdcp[h] = item.hdcp?.[h] ?? item.hdcp?.[String(h)] ?? '';
         }
-        if (item.type === 27 && item.zones) {
-          // 27洞球場保留完整資料
+        if (isZoneCourse(item)) {
+          // 27/36洞球場保留完整資料
           const zones = {};
-          ['A','B','C'].forEach(zone => {
+          getZoneKeys(item).forEach(zone => {
             if (!item.zones[zone]) return;
             const zPar = {}, zHdcp = {};
             for (let h = 1; h <= 9; h++) {
@@ -2773,7 +2795,7 @@
               name: item.zones[zone].name || item.zoneNames?.[zone] || `${zone}區`
             };
           });
-          const entry = { name, type: 27, zones, zoneNames: item.zoneNames || {} };
+          const entry = { name, type: Number(item.type), zones, zoneNames: item.zoneNames || {} };
           if (item.region) entry.region = item.region;
           normalized[normalizeCourseName(name)] = entry;
         } else {
@@ -2964,7 +2986,7 @@
       const all = getSavedCourses();
       if (!all[key]) return;
       const course = all[key];
-      if (course.type === 27) {
+      if (isZoneCourse(course)) {
         document.getElementById('courseName').value = course.name;
         showZoneSelectDialog(course.name);
       } else {
